@@ -30,7 +30,6 @@ The **Affected Area** metric is the percentage of positive pixels on the resized
 ├── app.py                         # Streamlit dashboard and inference flow
 ├── requirements.txt               # Python package dependencies
 ├── .gitignore                     # Excludes local environments, caches, and model weights
-├── brain_mri_segmentation.keras   # Required pre-trained model (not tracked by Git)
 └── images/
     ├── mri-1.webp                 # Bundled sample scan
     ├── mri-2.webp                 # Bundled sample scan
@@ -43,30 +42,26 @@ The included notebook reference uses the Kaggle **LGG MRI Segmentation** dataset
 
 - Python with a TensorFlow-compatible version available for your platform.
 - The packages listed in `requirements.txt`.
-- The pre-trained model file named exactly `brain_mri_segmentation.keras` in the project root.
+- A Google Drive file ID for the trained `brain_mri_segmentation.keras` model, configured as `MODEL_FILE_ID`.
 
-The model file is excluded by `.gitignore` because it is large. It is present in some local working copies, but is not included when cloning or publishing this repository. Obtain the model through your project's approved distribution method and place it in the project root before launching the app. Do not commit model weights or other large/private data unless you have checked their license and repository policy.
+The app uses `gdown` to download the model from Google Drive into the runtime's temporary directory, then loads it with TensorFlow/Keras. The model does not need to be committed to GitHub or stored beside `app.py`. The Drive file must be accessible to the deployed app (for example, set sharing to **Anyone with the link — Viewer**).
 
 The app has been run locally with Python 3.12.3, TensorFlow 2.21.0, and Streamlit 1.67.0. TensorFlow availability can vary by operating system and Python version.
 
 ## Deploy on Streamlit Community Cloud
 
-Streamlit Community Cloud deploys the files available in the linked GitHub repository. Since `.gitignore` excludes `*.keras` and this model is about 372 MB, the model is not included in the repository checkout and cannot be loaded from your development computer.
-
-1. Host the model with a trusted artifact provider that supports direct HTTPS downloads. Use an access-controlled or signed URL if the model should remain private.
-2. In your app's **Settings → Secrets** in Streamlit Community Cloud, add:
+1. Upload `brain_mri_segmentation.keras` to Google Drive.
+2. Make the file accessible to the deployed app. For a public link, set sharing to **Anyone with the link — Viewer**.
+3. Copy the file ID from its share URL. For a URL like `https://drive.google.com/file/d/FILE_ID/view`, the ID is the `FILE_ID` part.
+4. In your app's **Settings → Secrets** in Streamlit Community Cloud, add:
 
    ```toml
-   MODEL_URL = "https://your-artifact-host.example/path/brain_mri_segmentation.keras"
-   MODEL_SHA256 = "optional-64-character-sha256-checksum"
+   MODEL_FILE_ID = "your-google-drive-file-id"
    ```
 
-   `MODEL_URL` must return the actual `.keras` file, not a preview or HTML page. `MODEL_SHA256` is optional, but recommended to verify the downloaded file.
-3. Reboot the deployed app. The app downloads and caches the model in the deployment's temporary storage on first load. A cold start may download it again.
+5. Add `gdown` through `requirements.txt` (already included in this project), then deploy or reboot the app. On startup, `gdown` downloads the model to temporary storage and TensorFlow/Keras loads it. Streamlit caches the loaded model for subsequent reruns; a fresh deployment or restart may download it again.
 
-For environments where the model is already mounted as a local file, configure `MODEL_PATH` in the environment or Streamlit secrets to its path. Relative paths are resolved from the app directory. If no setting is supplied, the app looks for `brain_mri_segmentation.keras` alongside `app.py`.
-
-Never commit signed download URLs, access tokens, or `.streamlit/secrets.toml` to Git.
+Do not commit `.streamlit/secrets.toml` or the model weights to GitHub.
 
 ## Run on Windows
 
@@ -79,7 +74,13 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Ensure `brain_mri_segmentation.keras` is in the project root, then start Streamlit:
+For local runs, create `.streamlit/secrets.toml` and set your Drive file ID:
+
+```toml
+MODEL_FILE_ID = "your-google-drive-file-id"
+```
+
+Then start Streamlit:
 
 ```powershell
 streamlit run app.py
@@ -104,7 +105,7 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Place `brain_mri_segmentation.keras` in the project root and launch:
+Create `.streamlit/secrets.toml` with your Drive file ID as above, then launch:
 
 ```bash
 streamlit run app.py
