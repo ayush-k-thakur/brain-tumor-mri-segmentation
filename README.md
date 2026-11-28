@@ -49,6 +49,25 @@ The model file is excluded by `.gitignore` because it is large. It is present in
 
 The app has been run locally with Python 3.12.3, TensorFlow 2.21.0, and Streamlit 1.67.0. TensorFlow availability can vary by operating system and Python version.
 
+## Deploy on Streamlit Community Cloud
+
+Streamlit Community Cloud deploys the files available in the linked GitHub repository. Since `.gitignore` excludes `*.keras` and this model is about 372 MB, the model is not included in the repository checkout and cannot be loaded from your development computer.
+
+1. Host the model with a trusted artifact provider that supports direct HTTPS downloads. Use an access-controlled or signed URL if the model should remain private.
+2. In your app's **Settings → Secrets** in Streamlit Community Cloud, add:
+
+   ```toml
+   MODEL_URL = "https://your-artifact-host.example/path/brain_mri_segmentation.keras"
+   MODEL_SHA256 = "optional-64-character-sha256-checksum"
+   ```
+
+   `MODEL_URL` must return the actual `.keras` file, not a preview or HTML page. `MODEL_SHA256` is optional, but recommended to verify the downloaded file.
+3. Reboot the deployed app. The app downloads and caches the model in the deployment's temporary storage on first load. A cold start may download it again.
+
+For environments where the model is already mounted as a local file, configure `MODEL_PATH` in the environment or Streamlit secrets to its path. Relative paths are resolved from the app directory. If no setting is supplied, the app looks for `brain_mri_segmentation.keras` alongside `app.py`.
+
+Never commit signed download URLs, access tokens, or `.streamlit/secrets.toml` to Git.
+
 ## Run on Windows
 
 Open PowerShell in the project folder:
