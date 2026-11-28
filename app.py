@@ -1,5 +1,5 @@
-
 import hashlib
+import gdown
 import streamlit as st
 import tensorflow as tf
 import numpy as np
@@ -10,10 +10,8 @@ from io import BytesIO
 from pathlib import Path
 import streamlit.components.v1 as components
 import os
-import shutil
 import tempfile
 import time
-import urllib.request
 import zipfile
 
 # =====================================
@@ -225,93 +223,56 @@ div.stButton > button {
 # LOAD MODEL
 # =====================================
 
-def get_model_setting(name):
-    if name in os.environ:
-        return os.environ[name]
+def get_model_file_id():
+    file_id = os.environ.get("MODEL_FILE_ID")
+    if file_id:
+        return file_id
     try:
-        return st.secrets[name]
+        file_id = st.secrets["MODEL_FILE_ID"]
     except (KeyError, FileNotFoundError):
-        return None
+        file_id = None
 
-
-def get_file_sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as model_file:
-        for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def get_model_path():
-    configured_path = get_model_setting("MODEL_PATH")
-    if configured_path:
-        model_path = Path(configured_path).expanduser()
-        if not model_path.is_absolute():
-            model_path = APP_DIR / model_path
-    else:
-        model_url = get_model_setting("MODEL_URL")
-        if model_url:
-            url_hash = hashlib.sha256(model_url.encode("utf-8")).hexdigest()[:16]
-            model_path = Path(tempfile.gettempdir()) / (
-                f"brain_mri_segmentation_{url_hash}.keras"
-            )
-            expected_hash = get_model_setting("MODEL_SHA256")
-            model_is_cached = (
-                model_path.is_file()
-                and zipfile.is_zipfile(model_path)
-            )
-            if model_is_cached and expected_hash:
-                cached_hash = get_file_sha256(model_path)
-                model_is_cached = cached_hash.lower() == expected_hash.lower()
-
-            if not model_is_cached:
-                temporary_path = model_path.with_suffix(".download")
-                try:
-                    with urllib.request.urlopen(model_url, timeout=60) as response:
-                        with temporary_path.open("wb") as destination:
-                            shutil.copyfileobj(response, destination, length=1024 * 1024)
-
-                    if not zipfile.is_zipfile(temporary_path):
-                        raise ValueError(
-                            "The configured MODEL_URL did not return a valid .keras "
-                            "model archive. Use a direct download URL."
-                        )
-
-                    if expected_hash:
-                        downloaded_hash = get_file_sha256(temporary_path)
-                        if downloaded_hash.lower() != expected_hash.lower():
-                            raise ValueError(
-                                "The downloaded model does not match MODEL_SHA256."
-                            )
-
-                    temporary_path.replace(model_path)
-                finally:
-                    temporary_path.unlink(missing_ok=True)
-        else:
-            model_path = APP_DIR / "brain_mri_segmentation.keras"
-
-    if not model_path.is_file():
-        raise FileNotFoundError(
-            f"Model file not found at {model_path}. The .keras file is excluded "
-            "from Git by .gitignore. For deployment, set MODEL_PATH to an existing "
-            "model file or configure MODEL_URL in Streamlit secrets with a direct "
-            "download URL."
-        )
-
-    if not zipfile.is_zipfile(model_path):
+    if not file_id:
         raise ValueError(
-            f"Model file at {model_path} is not a valid .keras ZIP archive."
+            "Set MODEL_FILE_ID in Streamlit secrets to the Google Drive file ID "
+            "for brain_mri_segmentation.keras."
         )
 
-    return model_path
+    return file_id
 
 
 @st.cache_resource
 def load_model():
-    return tf.keras.models.load_model(
-        str(get_model_path()),
-        compile=False
+    file_id = get_model_file_id()
+    file_id_hash = hashlib.sha256(file_id.encode("utf-8")).hexdigest()[:16]
+    model_path = Path(tempfile.gettempdir()) / (
+        f"brain_mri_segmentation_{file_id_hash}.keras"
     )
+
+    with st.spinner("Downloading and loading the segmentation model..."):
+        downloaded_path = gdown.download(
+            id=file_id,
+            output=str(model_path),
+            quiet=True
+        )
+
+        if not downloaded_path or not model_path.is_file():
+            raise RuntimeError(
+                "Could not download the model from Google Drive. Check that the "
+                "file ID is correct and the file is shared with anyone who has "
+                "the link."
+            )
+
+        if not zipfile.is_zipfile(model_path):
+            raise ValueError(
+                "The downloaded Google Drive file is not a valid .keras archive. "
+                "Check that MODEL_FILE_ID points directly to the model file."
+            )
+
+        return tf.keras.models.load_model(
+            str(model_path),
+            compile=False
+        )
 
 try:
     model = load_model()
